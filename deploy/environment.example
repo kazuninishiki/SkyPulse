@@ -1,0 +1,7 @@
+# Install as /etc/default/skypulse (or path referenced by skypulse.service)
+# Adjust paths and values for your host.
+
+HOST=0.0.0.0
+PORT=27018
+FLASK_DEBUG=false
+# SECRET_KEY=generate-a-long-random-string

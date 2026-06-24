@@ -1,0 +1,23 @@
+# Example systemd unit — copy and edit before install:
+#   sudo cp deploy/skypulse.service.example /etc/systemd/system/skypulse.service
+#   sudo cp deploy/environment.example /etc/default/skypulse
+#   sudo systemctl daemon-reload && sudo systemctl enable --now skypulse
+#
+# Replace SKYPULSE_USER and SKYPULSE_ROOT with your deployment user and clone path.
+
+[Unit]
+Description=SkyPulse — 3D Global Flight Simulator (Three.js + ADS-B)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=SKYPULSE_USER
+WorkingDirectory=SKYPULSE_ROOT
+EnvironmentFile=-/etc/default/skypulse
+ExecStart=SKYPULSE_ROOT/.venv/bin/python run.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

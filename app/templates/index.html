@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SkyPulse — 3D Global Flight Simulator</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <!-- Loading Screen -->
+    <div id="loading-screen">
+        <div class="loader-container">
+            <div class="globe-loader"></div>
+            <h1 class="loader-title">SkyPulse</h1>
+            <p class="loader-subtitle">Initializing 3D Flight Simulator...</p>
+            <div class="progress-bar">
+                <div class="progress-fill" id="loading-progress"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- WebGPU Compute Overlay (hidden, for post-processing) -->
+    <div id="webgpu-overlay" class="webgpu-layer">
+        <canvas id="webgpu-canvas"></canvas>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="top-bar">
+        <div class="logo">
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+                <circle cx="16" cy="16" r="14" stroke="#00d4ff" stroke-width="2"/>
+                <path d="M8 16 Q16 8, 24 16 Q16 24, 8 16Z" fill="#00d4ff" opacity="0.3"/>
+                <circle cx="16" cy="16" r="3" fill="#00d4ff"/>
+            </svg>
+            <span class="logo-text">SkyPulse</span>
+            <span class="version-tag">v1.0</span>
+        </div>
+        <div class="stats-bar">
+            <div class="stat-item">
+                <span class="stat-label">Live Flights</span>
+                <span class="stat-value" id="flight-count">--</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Routes</span>
+                <span class="stat-value" id="route-count">--</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Data</span>
+                <span class="stat-value" id="data-source">--</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Last Update</span>
+                <span class="stat-value" id="last-update">--:--:--</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Watched</span>
+                <span class="stat-value" id="watched-count">0</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Search Panel -->
+    <div class="search-panel" id="search-panel">
+        <div class="search-inner">
+            <div class="search-row">
+                <input type="text" id="search-input" placeholder="Search airport or flight..." autocomplete="off">
+                <button type="button" id="search-btn" title="Search">🔍</button>
+            </div>
+            <div id="search-results" class="search-results" role="listbox"></div>
+        </div>
+    </div>
+
+    <!-- Left Sidebar - Flight List -->
+    <aside class="sidebar sidebar-left" id="sidebar-left">
+        <div class="sidebar-header">
+            <h3>Live Flights</h3>
+            <button id="toggle-sidebar" title="Toggle Panel">◀</button>
+        </div>
+        <div class="flight-list" id="flight-list"></div>
+    </aside>
+
+    <!-- Right Sidebar - Airport Info -->
+    <aside class="sidebar sidebar-right" id="sidebar-right">
+        <div class="sidebar-header">
+            <h3 id="detail-panel-title">Details</h3>
+            <button id="close-sidebar" title="Close Panel">✕</button>
+        </div>
+        <div class="airport-info" id="airport-info">
+            <p class="info-placeholder">Click the globe (country), airport, or aircraft for details</p>
+        </div>
+    </aside>
+
+    <!-- Bottom Controls -->
+    <footer class="bottom-controls">
+        <button class="control-btn" id="btn-reset" title="Reset View">⟲ Reset</button>
+        <button class="control-btn" id="btn-rotate" title="Spin globe (off by default)">↻ Auto-Rotate</button>
+        <button class="control-btn" id="btn-labels" title="Airport ICAO + city labels (not country names)">🏷 Labels</button>
+        <button class="control-btn" id="btn-paths" title="Toggle Flight Paths">〰 Paths</button>
+        <button class="control-btn" id="btn-countries" title="Toggle Country Borders">🌐 Countries</button>
+        <button class="control-btn" id="btn-refresh" title="Refresh Data">⟳ Refresh</button>
+        <button class="control-btn" id="btn-heatmap" title="Live flight density on the globe (blue=quiet, red=busy)">🔥 Heatmap</button>
+        <button class="control-btn" id="btn-compare" title="Flight Compare Mode">⚖ Compare<span id="compare-badge" style="display:none;margin-left:4px;font-size:10px;opacity:0.8;"></span></button>
+        <button class="control-btn" id="btn-speed" title="Globe Rotation Speed">🕐 1x</button>
+    </footer>
+
+    <!-- Tooltip -->
+    <div class="tooltip" id="tooltip"></div>
+
+    <!-- Altitude Color Legend -->
+    <div class="alt-legend">
+        <span class="alt-legend-title">Altitude</span>
+        <div class="alt-legend-bar"></div>
+        <div class="alt-legend-labels"><span>Ground</span><span>FL450</span></div>
+    </div>
+
+    <div class="heatmap-legend" id="heatmap-legend" style="display:none;">
+        <span class="alt-legend-title">Flight density</span>
+        <div class="heatmap-legend-bar"></div>
+        <div class="alt-legend-labels"><span>Low</span><span>High</span></div>
+        <span class="heatmap-legend-caption" id="heatmap-legend-caption"></span>
+    </div>
+
+    <!-- Three.js + WebGPU Application -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "{{ url_for('static', filename='vendor/three/build/three.module.js') }}",
+            "three/addons/": "{{ url_for('static', filename='vendor/three/examples/jsm/') }}"
+        }
+    }
+    </script>
+    <script>
+    function skypulseBootError(msg) {
+        const el = document.getElementById('loading-screen');
+        if (!el) return;
+        el.innerHTML = '<div class="loader-container"><h1 style="color:#ff4444">Initialization Failed</h1><p style="max-width:520px;margin:0 auto">' + String(msg).replace(/</g, '&lt;') + '</p></div>';
+    }
+    window.addEventListener('error', (e) => { if (e.message) skypulseBootError(e.message); });
+    window.addEventListener('unhandledrejection', (e) => { skypulseBootError(e.reason?.message || e.reason || 'Unhandled promise rejection'); });
+    </script>
+    <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
